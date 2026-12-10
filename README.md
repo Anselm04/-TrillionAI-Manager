@@ -116,3 +116,10 @@ This is the authoritative owner-approved commercial objective for future Manager
 ## Consolidated enterprise orchestration — LOCKED
 
 See [owner-governed enterprise orchestration contract](design/LOCKED_ENTERPRISE_ORCHESTRATION.md) for the revenue, evolution, venture, treasury, physical execution and essential-industry architecture. Every new project requires explicit owner approval before execution; this supersedes any earlier interpretation allowing autonomous project authorization. Complete and qualify the existing ecosystem and establish sustainable revenue before funded diversification. The offline project policy module is a simulation foundation only; no live financial authority is enabled.
+
+
+## Agent reliability and evaluation
+
+Durable execution, bounded recovery, evidence-linked knowledge, reusable skills and measured model routing are engineering requirements because agent failures, repeated inference and inaccurate outcomes can disrupt operations. Independently test failure recovery, isolation, policy adherence and actual resource usage. Preserve owner authorization and existing milestones.
+
+Qualification is tracked through the [TestLab independent testing requirements](https://github.com/Anselm04/TrillionAI-TestLab/blob/main/docs/TECHNOLOGY_INTELLIGENCE_QUALIFICATION.md). Existing implementation and test evidence must be reconciled before claiming completion.
