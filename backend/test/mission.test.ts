@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {initial,enqueue,decide,claim,finish,plan,payment,metrics,verifySignature,sellable} from '../src/domain.ts';
 import {LocalStore} from '../src/store.ts';
-import {execute} from '../src/adapters.ts';
+import {execute,configurations,canonicalSystem,SECURITY_SYSTEM} from '../src/adapters.ts';
 import {cycle} from '../src/runtime.ts';
 import {createApp} from '../src/server.ts';
 const now=Date.now();
@@ -33,3 +33,13 @@ test('private state is inaccessible without owner auth and health is real',async
 test('paid obligations still progress when acquisition evidence expires',()=>{const s=initial();s.running=true;s.offers.push(offer());payment(s,event(),now);plan(s,now+86400001);assert.equal(s.tasks.length,1);assert.equal(s.tasks.find(t=>t.action==='deliver')?.payload.paymentId,'pi_1');});
 test('partial refunds reduce revenue without cancelling delivery; full refund cancels undispatched jobs',()=>{const s=initial();s.running=true;s.offers.push(offer());payment(s,event());plan(s);payment(s,{id:'evt_refund_part',livemode:true,type:'charge.refunded',data:{object:{payment_intent:'pi_1',amount_refunded:300}}});assert.equal(s.payments[0].refunded,false);assert.equal(metrics(s).byCurrency.nzd.revenueMinor,700);assert.equal(s.tasks.find(t=>t.action==='deliver')?.status,'queued');payment(s,{id:'evt_refund_full',livemode:true,type:'charge.refunded',data:{object:{payment_intent:'pi_1',amount_refunded:1000}}});assert.equal(s.tasks.find(t=>t.action==='deliver')?.status,'cancelled');assert.equal(metrics(s).byCurrency.nzd.revenueMinor,0);});
 test('refund arriving before checkout cannot later create a deliverable purchase',()=>{const s=initial();s.running=true;s.offers.push(offer());payment(s,{id:'evt_refund_first',livemode:true,type:'charge.refunded',data:{object:{payment_intent:'pi_1',amount_refunded:1000}}});payment(s,event());plan(s);assert.equal(s.payments[0].refunded,true);assert.equal(s.tasks.some(t=>t.action==='deliver'),false);});
+
+test('canonical security adapter configuration preserves legacy compatibility and rejects conflicts',()=>{
+ const url='https://security.example',token='test-token';
+ assert.equal(canonicalSystem('secure'),SECURITY_SYSTEM);
+ assert.equal(canonicalSystem('marketing'),'marketing');
+ assert.deepEqual(configurations({TRILLIONOS_SECURITY_ADAPTER_URL:url,TRILLIONOS_SECURITY_ADAPTER_TOKEN:token}),{[SECURITY_SYSTEM]:{url,token}});
+ assert.deepEqual(configurations({SECURE_ADAPTER_URL:url,SECURE_ADAPTER_TOKEN:token}),{[SECURITY_SYSTEM]:{url,token}});
+ assert.throws(()=>configurations({TRILLIONOS_SECURITY_ADAPTER_URL:url,SECURE_ADAPTER_TOKEN:token}),/conflicting_security_adapter_configuration/);
+ assert.throws(()=>configurations({TRILLIONOS_SECURITY_ADAPTER_URL:url,TRILLIONOS_SECURITY_ADAPTER_TOKEN:token,SECURE_ADAPTER_URL:'https://other.example'}),/conflicting_security_adapter_configuration/);
+});

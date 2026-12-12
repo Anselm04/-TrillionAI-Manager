@@ -7,7 +7,7 @@ import {timingSafeEqual,randomUUID} from 'node:crypto';
 import {validateMarketingSignature,marketingCommand} from './marketingBridge.ts';
 import {postgresStore,LocalStore,type Store} from './store.ts';
 import {audit,decide,enqueue,metrics,payment,sellable,verifySignature} from './domain.ts';
-import {configurations} from './adapters.ts';
+import {configurations,canonicalSystem,SECURITY_SYSTEM} from './adapters.ts';
 import {startRuntime} from './runtime.ts';
 import {checkout} from './stripe.ts';
 const env=process.env;
@@ -17,7 +17,7 @@ async function owner(req:IncomingMessage,settings:Env=env,request:typeof fetch=f
  const user=await authUser(req,settings,request);if(!settings.OWNER_USER_ID||user.id!==settings.OWNER_USER_ID)throw Error('forbidden');return user;
 }
 function integration(req:IncomingMessage,settings:Env=env){const provided=req.headers.authorization||'';if(!settings.INGRESS_TOKEN||!equal(provided,`Bearer ${settings.INGRESS_TOKEN}`))throw Error('unauthorized');}
-const validSystems=['appforge','marketing','manager','secure','education','website','support'];
+const validSystems=['appforge','marketing','manager',SECURITY_SYSTEM,'education','website','support'];
 export function createApp(store:Store,options:{env?:Env,request?:typeof fetch}={}){const env=options.env||process.env;const request=options.request||fetch;const rate=new Map<string,{at:number,count:number}>();return createServer(async(req,res)=>{
  const origin=req.headers.origin;
  res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');res.setHeader('x-content-type-options','nosniff');
@@ -68,13 +68,14 @@ export function createApp(store:Store,options:{env?:Env,request?:typeof fetch}={
  if(path==='/mission') {if(typeof p.running!=='boolean')return reply(400,{error:'running_required'});await store.transact(s=>{s.running=p.running;audit(s,'owner.mission',{running:p.running});});return reply(200,{running:p.running});}
  if(path==='/approvals'){await store.transact(s=>decide(s,p.taskId,p.decision));return reply(200,{recorded:true});}
  if(path==='/tasks'){
-  if(!['campaign','deliver','support','improve','protect','educate','strategic'].includes(p.action)||!validSystems.includes(p.payload?.system)||!Number.isSafeInteger(p.payload?.maxCostMinor)||p.payload.maxCostMinor<0)return reply(400,{error:'invalid_task'});
-  return reply(201,await store.transact(s=>enqueue(s,randomUUID(),p.action,p.payload)));
+  if(!['campaign','deliver','support','improve','protect','educate','strategic'].includes(p.action)||!validSystems.includes(canonicalSystem(p.payload?.system))||!Number.isSafeInteger(p.payload?.maxCostMinor)||p.payload.maxCostMinor<0)return reply(400,{error:'invalid_task'});
+  return reply(201,await store.transact(s=>enqueue(s,randomUUID(),p.action,{...p.payload,system:canonicalSystem(p.payload.system)})));
  }
  if(path==='/offers'){
   if(!env.PUBLIC_MANAGER_URL?.startsWith('https://'))return reply(503,{error:'public_manager_url_required'});
   p.purchaseUrl=env.PUBLIC_MANAGER_URL.replace(/\/$/,'')+'/buy/'+encodeURIComponent(p.id);
-  if(typeof p.id!=='string'||!/^[-a-zA-Z0-9_]{1,80}$/.test(p.id)||!validSystems.includes(p.system)||typeof p.name!=='string'||!Number.isSafeInteger(p.priceMinor)||p.priceMinor<=0||!Number.isSafeInteger(p.marginMinor)||p.marginMinor<0||p.marginMinor>p.priceMinor||typeof p.conversionEstimate!=='number'||p.conversionEstimate<0||p.conversionEstimate>1||!Array.isArray(p.approvedClaims)||!p.evidence?.evidenceUrl?.startsWith('https://')||!sellable(p))return reply(400,{error:'fresh_offer_evidence_required'});
+  if(typeof p.id!=='string'||!/^[-a-zA-Z0-9_]{1,80}$/.test(p.id)||!validSystems.includes(canonicalSystem(p.system))||typeof p.name!=='string'||!Number.isSafeInteger(p.priceMinor)||p.priceMinor<=0||!Number.isSafeInteger(p.marginMinor)||p.marginMinor<0||p.marginMinor>p.priceMinor||typeof p.conversionEstimate!=='number'||p.conversionEstimate<0||p.conversionEstimate>1||!Array.isArray(p.approvedClaims)||!p.evidence?.evidenceUrl?.startsWith('https://')||!sellable(p))return reply(400,{error:'fresh_offer_evidence_required'});
+  p.system=canonicalSystem(p.system);
   const result=await store.transact(s=>{if(s.offers.some(o=>o.id===p.id))throw Error('offer_immutable_create_new_version');s.offers.push(p);audit(s,'owner.offer_added',{id:p.id});return p;});return reply(201,result);
  }
  if(path==='/checkout'){
